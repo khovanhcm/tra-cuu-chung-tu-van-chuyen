@@ -131,7 +131,8 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
         <label>Mã KTT tính là “Bình Dương”</label><input id="sBD" placeholder="vd: 2393">
         <label>Google Sheet ID</label><input id="sSheet">
         <label>gid sheet Tuyến Tổng hợp</label><input id="sGid">
-        <label>Âm thanh khi bắn</label><span><input type="checkbox" id="sSound" style="width:auto"> Bật</span>
+        <label>Âm thanh khi bắn</label><span><input type="checkbox" id="sSound" style="width:auto"> Bật tiếng bíp</span>
+        <label>Đọc giọng nói</label><span><input type="checkbox" id="sSpeak" style="width:auto"> Đọc kết quả (lịch về hàng, số kiện…) &nbsp; Tốc độ <input id="sRate" type="number" min="0.5" max="2" step="0.1" style="width:70px"> <button class="btn" id="btnTestVoice" type="button">🔊 Thử giọng</button> <span class="hint" id="voiceInfo"></span></span>
       </div>
       <div style="margin-top:10px"><button class="btn" id="btnSaveSet">Lưu cài đặt</button></div>
     </details>
@@ -172,7 +173,7 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
 /* ===================== Cấu hình & lưu trữ ===================== */
 const DATA_SHEET_ID = "1tHLG1g8Yg8deg_RHgVB7oWIUBH_yyivtGYgS4xSb3Eg";
 const API_URL = "https://script.google.com/macros/s/AKfycbzDeG-Qz9utvIf4qjdDrkgTM5pxkGWvKyjjpAicmcA_Za2jX-K-ZCuFt35beDG1AhnrKg/exec";
-const DEF = { api: API_URL, who: "", bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
+const DEF = { speak: true, rate: 1.1, api: API_URL, who: "", bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
 const K = { set: "tcvc_settings", v: "tcvc_vouchers", r: "tcvc_routes", h: "tcvc_history", q: "tcvc_logqueue" };
 const load = (k, d) => { try { const x = localStorage.getItem(k); return x ? JSON.parse(x) : d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert("Không lưu được vào trình duyệt (bộ nhớ đầy?): " + e.message); return false; } };
@@ -370,18 +371,52 @@ function renderResult(r, dupPrev) {
     html += `<div class="r-sched"><div class="lbl">Lịch đi hàng (tham khảo)</div><div class="lich" style="color:var(--orange)">${esc(r.lich)}</div><div class="hint">Không thuộc KTT Bình Dương — tách riêng.</div></div>`;
   }
   el.innerHTML = html + `</div>`;
+  speak(speechText(r, dupPrev));
 }
 
 /* ===================== Âm thanh ===================== */
 let AC;
 function beep(kind) {
-  if (!S.sound) return;
+  if (!S.sound || (S.speak && "speechSynthesis" in window)) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     const seq = { bd: [[1200, .12]], other: [[700, .12], [500, .16]], nf: [[220, .45]] }[kind];
     let t = AC.currentTime;
     seq.forEach(([f, d]) => { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; o.type = "square"; g.gain.value = .08; o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d); t += d + .05; });
   } catch (e) {}
+}
+
+/* ===================== Giọng nói ===================== */
+const DAY_VI = ["chủ nhật", "thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy"];
+let viVoice = null;
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const vs = speechSynthesis.getVoices();
+  viVoice = vs.find(v => /^vi/i.test(v.lang) && /google/i.test(v.name)) || vs.find(v => /^vi/i.test(v.lang)) || null;
+  const el = $("voiceInfo"); if (el) el.textContent = viVoice ? "Giọng: " + viVoice.name : "⚠ Máy chưa có giọng tiếng Việt (dùng Chrome hoặc cài gói giọng nói Tiếng Việt cho Windows)";
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text) {
+  if (!S.speak || !text || !("speechSynthesis" in window)) return false;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "vi-VN"; if (viVoice) u.voice = viVoice;
+    u.rate = +S.rate || 1.1; u.volume = 1;
+    speechSynthesis.speak(u);
+    return true;
+  } catch (e) { return false; }
+}
+const sayDays = (days, lich) => days && days.length ? [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d)).map(d => DAY_VI[d]).join(", ") : (lich || "lịch không cố định");
+function speechText(r, dupPrev) {
+  if (dupPrev && dupPrev.reject) return /đủ/.test(dupPrev.reject) ? "Bill đã đủ kiện" : "Kiện không hợp lệ";
+  if (dupPrev) return "Kiện trùng";
+  if (r.kind === "nf") return /Đang tải/.test(r.msg || "") ? "Đang tải dữ liệu" : "Không tìm thấy";
+  const pg = progress(r.bill);
+  const kien = pg.total > 1 ? (pg.done ? ". Đủ kiện" : `. Kiện ${pg.n} trên ${pg.total}`) : "";
+  if (r.kind === "bd") return `Bình Dương. ${sayDays(r.days, r.lich)}${kien}`;
+  const name = (r.ktt || "").split(" - ").pop().replace(/^Kho (TT )?/i, "");
+  return `Kho khác. ${name}${kien}`;
 }
 
 /* ===================== Lịch sử ===================== */
@@ -569,7 +604,7 @@ $("btnExport").onclick = exportHistory;
 $("btnClear").onclick = () => { if (confirm("Xoá toàn bộ lịch sử bắn?")) { H = []; save(K.h, H); renderHistory(); } };
 $("btnSaveSet").onclick = () => {
   const apiChanged = norm($("sApi").value) !== S.api;
-  S = { api: norm($("sApi").value), who: norm($("sWho").value), bd: norm($("sBD").value) || DEF.bd, sheet: norm($("sSheet").value) || DEF.sheet, gid: norm($("sGid").value) || DEF.gid, sound: $("sSound").checked };
+  S = { api: norm($("sApi").value), who: norm($("sWho").value), bd: norm($("sBD").value) || DEF.bd, sheet: norm($("sSheet").value) || DEF.sheet, gid: norm($("sGid").value) || DEF.gid, sound: $("sSound").checked, speak: $("sSpeak").checked, rate: +$("sRate").value || 1.1 };
   save(K.set, S); renderStatus(); alert("Đã lưu cài đặt");
   if (apiChanged && S.api) { syncData(); flushLog(); }
 };
@@ -577,6 +612,8 @@ $("btnSaveSet").onclick = () => {
 document.addEventListener("click", e => { if (!e.target.closest("input,select,button,label,a,summary,details,table")) $("scan").focus(); });
 setInterval(() => { $("clock").textContent = new Date().toLocaleString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }, 1000);
 
+$("sSpeak").checked = S.speak !== false; $("sRate").value = S.rate || 1.1;
+$("btnTestVoice").onclick = () => { const o = S.speak; S.speak = true; S.rate = +$("sRate").value || 1.1; speak("Bình Dương. Thứ tư, thứ bảy. Kiện một trên hai"); S.speak = o; };
 $("sApi").value = S.api || ""; $("sWho").value = S.who || "";
 $("lnkSheet").href = `https://docs.google.com/spreadsheets/d/${DATA_SHEET_ID}/edit`;
 $("btnSync").onclick = () => { syncData(); $("scan").focus(); };
