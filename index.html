@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tra cứu chứng từ vận chuyển – KTT & lịch về hàng</title>
+<link rel="icon" href="logo-tho-dien-may-xanh.jpg">
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--ink:#1b2333;--mut:#667085;--line:#e3e7ef;--blue:#1d3f9b;--green:#0e8a4f;--greenbg:#e7f6ee;--orange:#c25e00;--orangebg:#fff3e6;--red:#c62828;--redbg:#fdecec;--yellow:#ffd400}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line)}
+header img{height:38px;border-radius:6px}
+header h1{font-size:17px;margin:0;font-weight:700}
+header .sub{color:var(--mut);font-size:12px}
+header .sp{flex:1}
+main{max-width:1200px;margin:0 auto;padding:16px 20px 40px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
+.data-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:800px){.data-grid{grid-template-columns:1fr}}
+.src{border:1px dashed var(--line);border-radius:10px;padding:12px}
+.src b{display:block;margin-bottom:4px}
+.src .st{font-size:12px;color:var(--mut);margin:6px 0 8px;min-height:16px}
+.src .st.ok{color:var(--green)} .src .st.err{color:var(--red)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;color:var(--ink);text-decoration:none}
+.btn:hover{background:#f0f3f9}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn input{display:none}
+.scan{display:flex;gap:10px}
+.scan input{flex:1;font-size:26px;padding:12px 16px;border:2px solid var(--blue);border-radius:10px;font-family:Consolas,monospace;letter-spacing:.04em;text-transform:uppercase}
+.scan input::placeholder{text-transform:none;letter-spacing:0;font-family:inherit;font-size:20px}
+main>*{min-width:0}
+.scan input:focus{outline:3px solid #c9d6f7}
+.hint{color:var(--mut);font-size:12px;margin-top:6px}
+#result{display:none;border-radius:12px;padding:18px;border:2px solid}
+#result.bd{display:block;background:var(--greenbg);border-color:var(--green)}
+#result.other{display:block;background:var(--orangebg);border-color:var(--orange)}
+#result.nf{display:block;background:var(--redbg);border-color:var(--red)}
+.r-top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.r-badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;color:#fff;display:inline-block}
+.bd .r-badge{background:var(--green)} .other .r-badge{background:var(--orange)} .nf .r-badge{background:var(--red)}
+.r-ktt{font-size:28px;font-weight:800;margin:8px 0 2px}
+.r-bill{font-family:Consolas,monospace;font-size:15px;color:var(--mut)}
+.r-main{flex:1;min-width:280px}
+.r-sched{min-width:300px;background:#fff;border-radius:10px;padding:12px 14px;border:1px solid var(--line)}
+.r-sched .lbl{font-size:12px;color:var(--mut);text-transform:uppercase}
+.r-sched .lich{font-size:30px;font-weight:800;color:var(--green);margin:2px 0 6px}
+.days{display:flex;gap:6px;margin:6px 0 10px}
+.days span{width:38px;text-align:center;padding:6px 0;border-radius:6px;background:#eef1f6;color:#98a2b3;font-weight:700;font-size:13px}
+.days span.on{background:var(--green);color:#fff}
+.days span.today{outline:2px solid var(--yellow)}
+.next{font-size:16px;font-weight:700}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;margin-top:12px;font-size:14px}
+.kv dt{color:var(--mut)} .kv dd{margin:0;font-weight:600}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{flex:1;min-width:120px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .n{font-size:24px;font-weight:800} .stat .t{font-size:12px;color:var(--mut)}
+.stat.g .n{color:var(--green)} .stat.o .n{color:var(--orange)} .stat.r .n{color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.tools select,.tools input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.tbl-wrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#f7f8fb;position:sticky;top:0;font-weight:600;color:#475467}
+td.mono{font-family:Consolas,monospace}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff}
+.tag.bd{background:var(--green)} .tag.other{background:var(--orange)} .tag.nf{background:var(--red)}
+details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
+.set-grid{display:grid;grid-template-columns:200px 1fr;gap:8px 12px;margin-top:10px;align-items:center}
+.set-grid input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;width:100%}
+.dup{font-size:13px;font-weight:700;color:var(--red);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo-tho-dien-may-xanh.jpg" alt="Thợ Điện máy XANH">
+  <div>
+    <h1>Tra cứu chứng từ vận chuyển</h1>
+    <div class="sub">Bắn mã bill → KTT phụ trách → lịch về hàng siêu thị (KTT Bình Dương)</div>
+  </div>
+  <div class="sp"></div>
+  <div class="sub" id="clock"></div>
+</header>
+
+<main>
+  <!-- DATA -->
+  <section class="card">
+    <h2>1. Dữ liệu</h2>
+    <div class="data-grid">
+      <div class="src">
+        <b>Chứng từ vận chuyển (Excel TransportVoucher)</b>
+        <div class="hint">Cần cột <i>Mã bill</i> và <i>Nơi nhận</i>.</div>
+        <div class="st" id="stVoucher">Chưa có dữ liệu</div>
+        <label class="btn pri">📂 Import file Excel<input type="file" id="fVoucher" accept=".xlsx,.xls,.csv"></label>
+        <label class="btn" title="Giữ data cũ, thêm/ghi đè bill từ file mới"><input type="checkbox" id="cbMerge" style="display:inline"> Gộp thêm vào data cũ</label>
+      </div>
+      <div class="src">
+        <b>Tuyến GNNB (sheet “Tuyến Tổng hợp”)</b>
+        <div class="hint">Cần cột <i>MÃ KHO</i>, <i>Lịch đi hàng</i>, <i>KTT PHỤ TRÁCH</i>.</div>
+        <div class="st" id="stRoute">Chưa có dữ liệu</div>
+        <button class="btn pri" id="btnFetch">🔄 Tải từ Google Sheet</button>
+        <label class="btn">📂 Import file tuyến (.xlsx/.csv)<input type="file" id="fRoute" accept=".xlsx,.xls,.csv"></label>
+        <a class="btn" id="lnkExport" target="_blank" rel="noopener" title="Tải file .xlsx bằng tài khoản Google của bạn, rồi bấm Import">⬇️ Tải .xlsx từ Sheet</a>
+      </div>
+    </div>
+    <details class="set" style="margin-top:12px">
+      <summary>⚙️ Cài đặt</summary>
+      <div class="set-grid">
+        <label>Mã KTT tính là “Bình Dương”</label><input id="sBD" placeholder="vd: 2393">
+        <label>Google Sheet ID</label><input id="sSheet">
+        <label>gid sheet Tuyến Tổng hợp</label><input id="sGid">
+        <label>Âm thanh khi bắn</label><span><input type="checkbox" id="sSound" style="width:auto"> Bật</span>
+      </div>
+      <div style="margin-top:10px"><button class="btn" id="btnSaveSet">Lưu cài đặt</button></div>
+    </details>
+  </section>
+
+  <!-- SCAN -->
+  <section class="card">
+    <h2>2. Bắn chứng từ</h2>
+    <div class="scan">
+      <input id="scan" autocomplete="off" spellcheck="false" placeholder="Bắn / nhập mã bill rồi Enter">
+      <button class="btn pri" id="btnFind" style="font-size:16px;padding:0 22px">Tra cứu</button>
+    </div>
+    <div class="hint">Máy quét tự gửi Enter. Ô nhập luôn tự focus lại sau mỗi lần bắn.</div>
+    <div id="result" style="margin-top:14px"></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="card">
+    <h2>3. Lịch sử bắn</h2>
+    <div class="stats" id="stats"></div>
+    <div class="tools">
+      <select id="fType"><option value="">Tất cả</option><option value="bd">KTT Bình Dương</option><option value="other">KTT khác</option><option value="nf">Không tìm thấy</option></select>
+      <input id="fText" placeholder="Lọc theo bill / siêu thị / KTT">
+      <span class="sp" style="flex:1"></span>
+      <button class="btn" id="btnExport">📤 Xuất Excel</button>
+      <button class="btn" id="btnClear">🗑️ Xoá lịch sử</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Giờ bắn</th><th>Mã bill</th><th>Kết quả</th><th>Nơi nhận</th><th>Loại kho</th><th>KTT phụ trách</th><th>Lịch về hàng</th><th>Chuyến gần nhất</th><th>Số kiện</th><th>Tình trạng</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ===================== Cấu hình & lưu trữ ===================== */
+const DEF = { bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
+const K = { set: "tcvc_settings", v: "tcvc_vouchers", r: "tcvc_routes", h: "tcvc_history" };
+const load = (k, d) => { try { const x = localStorage.getItem(k); return x ? JSON.parse(x) : d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert("Không lưu được vào trình duyệt (bộ nhớ đầy?): " + e.message); return false; } };
+
+let S = Object.assign({}, DEF, load(K.set, {}));
+let V = load(K.v, null);   // {meta:{file,at,count}, rows:{BILL:[kien,tt,gui,nhan,time]}}
+let R = load(K.r, null);   // {meta:{src,at,count}, rows:{MAKHO:[[brand,name,type,lich,kttCode,kttName,cach,htvc,ktt]...]}}
+let H = load(K.h, []);     // lịch sử bắn
+
+const $ = id => document.getElementById(id);
+const norm = s => String(s ?? "").trim();
+const fold = s => norm(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/\s+/g, " ");
+const codeOf = s => { const m = norm(s).match(/^(\d+)\s*-/); return m ? m[1] : norm(s).split(" - ")[0].trim(); };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ===================== Đọc file ===================== */
+function readWorkbook(file) {
+  return new Promise((ok, bad) => {
+    const fr = new FileReader();
+    fr.onload = e => { try { ok(XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: false })); } catch (err) { bad(err); } };
+    fr.onerror = () => bad(fr.error);
+    fr.readAsArrayBuffer(file);
+  });
+}
+const sheetRows = ws => XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+
+// tìm dòng tiêu đề + chỉ số cột theo danh sách tên (so khớp không dấu)
+function findHeader(rows, required, maxScan = 15) {
+  for (let i = 0; i < Math.min(rows.length, maxScan); i++) {
+    const h = rows[i].map(fold);
+    if (required.every(test => h.some(test))) return { idx: i, h };
+  }
+  return null;
+}
+const col = (h, ...tests) => { for (const t of tests) { const j = h.findIndex(t); if (j >= 0) return j; } return -1; };
+const eq = s => x => x === s;
+const has = s => x => x.includes(s);
+
+/* ---------- Chứng từ vận chuyển ---------- */
+function parseVoucher(rows) {
+  const hd = findHeader(rows, [eq("ma bill"), has("noi nhan")]);
+  if (!hd) throw new Error("Không thấy cột 'Mã bill' và 'Nơi nhận'");
+  const h = hd.h;
+  const c = { bill: col(h, eq("ma bill")), kien: col(h, eq("so kien"), has("so kien")), tt: col(h, eq("tinh trang"), has("tinh trang")),
+    gui: col(h, eq("noi gui"), has("noi gui")), nhan: col(h, eq("noi nhan"), has("noi nhan")), time: col(h, has("thoi gian nhan"), has("duyet luc")) };
+  const out = {};
+  for (let i = hd.idx + 1; i < rows.length; i++) {
+    const r = rows[i], b = norm(r[c.bill]).toUpperCase();
+    if (!b) continue;
+    const g = j => j >= 0 ? norm(r[j]) : "";
+    out[b] = [g(c.kien), g(c.tt), g(c.gui), g(c.nhan), g(c.time)];
+  }
+  return out;
+}
+
+/* ---------- Tuyến tổng hợp ---------- */
+function parseRoute(rows) {
+  const hd = findHeader(rows, [eq("ma kho"), has("lich di hang"), x => x === "ktt phu trach" || x.includes("ma ktt")]);
+  if (!hd) return null;
+  const h = hd.h;
+  const c = { brand: col(h, eq("thuong hieu")), code: col(h, eq("ma kho")), name: col(h, eq("ten kho")), type: col(h, eq("loai kho")),
+    lich: col(h, has("lich di hang")), kttCode: col(h, has("ma ktt")), kttName: col(h, has("ten ktt")),
+    cach: col(h, has("cach thuc nhan")), htvc: col(h, has("hinh thuc van chuyen")), ktt: col(h, eq("ktt phu trach")) };
+  const out = {};
+  for (let i = hd.idx + 1; i < rows.length; i++) {
+    const r = rows[i], code = norm(r[c.code]);
+    if (!code) continue;
+    const g = j => j >= 0 ? norm(r[j]) : "";
+    let kttCode = g(c.kttCode), ktt = g(c.ktt), kttName = g(c.kttName);
+    if (!kttCode && ktt) kttCode = codeOf(ktt);
+    if (!ktt) ktt = kttCode ? (kttCode + " - " + kttName) : kttName;
+    const rec = [g(c.brand), g(c.name), g(c.type), g(c.lich), kttCode, kttName, g(c.cach), g(c.htvc), ktt];
+    (out[code] = out[code] || []);
+    if (!out[code].some(x => x.join("|") === rec.join("|"))) out[code].push(rec);
+  }
+  return out;
+}
+function routeFromWorkbook(wb) {
+  // ưu tiên sheet tên "Tuyến Tổng hợp", sau đó thử các sheet khác
+  const names = wb.SheetNames.slice().sort((a, b) => (fold(b).includes("tong hop") ? 1 : 0) - (fold(a).includes("tong hop") ? 1 : 0));
+  for (const n of names) { const r = parseRoute(sheetRows(wb.Sheets[n])); if (r && Object.keys(r).length) return { rows: r, sheet: n }; }
+  throw new Error("Không tìm thấy sheet có cột MÃ KHO / Lịch đi hàng / KTT PHỤ TRÁCH");
+}
+
+/* ===================== Lịch về hàng ===================== */
+const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+function parseDays(lich) {
+  const s = fold(lich).toUpperCase();
+  if (/FULL TUAN|HANG NGAY/.test(s)) return [1, 2, 3, 4, 5, 6];
+  const set = new Set();
+  (s.match(/T?\s*[2-7]/g) || []).forEach(t => set.add(+t.replace(/\D/g, "") - 1));
+  if (/\bCN\b|CHU NHAT/.test(s)) set.add(0);
+  return [...set].sort((a, b) => a - b);
+}
+function nextTrips(days, n = 2) {
+  const out = [], d = new Date(); d.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 14 && out.length < n && days.length; i++) {
+    const x = new Date(d); x.setDate(d.getDate() + i);
+    if (days.includes(x.getDay())) out.push({ date: x, i });
+  }
+  return out;
+}
+const fmtTrip = t => {
+  const dd = String(t.date.getDate()).padStart(2, "0") + "/" + String(t.date.getMonth() + 1).padStart(2, "0");
+  const rel = t.i === 0 ? "Hôm nay" : t.i === 1 ? "Ngày mai" : "Sau " + t.i + " ngày";
+  return `${DOW[t.date.getDay()]} ${dd} (${rel})`;
+};
+
+/* ===================== Tra cứu ===================== */
+const bdCodes = () => S.bd.split(/[,;\s]+/).map(norm).filter(Boolean);
+function lookup(bill) {
+  const res = { at: new Date().toISOString(), bill, kind: "nf", msg: "" };
+  if (!V) { res.msg = "Chưa import file chứng từ vận chuyển"; return res; }
+  const v = V.rows[bill];
+  if (!v) { res.msg = "Không có mã bill này trong file chứng từ"; return res; }
+  const [kien, tt, gui, nhan, time] = v;
+  Object.assign(res, { kien, tt, gui, nhan, time });
+  const code = codeOf(nhan);
+  if (!R) { res.msg = "Chưa có dữ liệu tuyến"; return res; }
+  const recs = R.rows[code];
+  if (!recs || !recs.length) { res.msg = "Nơi nhận " + code + " không có trong Tuyến Tổng hợp"; return res; }
+  const ktts = [...new Set(recs.map(r => r[8]))];
+  const lichs = [...new Set(recs.map(r => r[3]).filter(Boolean))];
+  const isBD = recs.some(r => bdCodes().includes(norm(r[4])));
+  Object.assign(res, { kind: isBD ? "bd" : "other", ktt: ktts.join(" / "), type: recs[0][2], brand: recs[0][0], cach: recs[0][6], htvc: recs[0][7], lich: lichs.join(" / ") });
+  if (isBD) {
+    const days = [...new Set(lichs.flatMap(parseDays))].sort();
+    res.days = days;
+    const nt = nextTrips(days);
+    res.next = nt.length ? fmtTrip(nt[0]) : "";
+    res.next2 = nt[1] ? fmtTrip(nt[1]) : "";
+  }
+  return res;
+}
+
+function renderResult(r, dupAt) {
+  const el = $("result");
+  el.className = r.kind;
+  const badge = { bd: "✅ KTT BÌNH DƯƠNG", other: "⚠️ KTT KHÁC", nf: "❌ KHÔNG TÌM THẤY" }[r.kind];
+  let html = `<div class="r-top"><div class="r-main"><span class="r-badge">${badge}</span>
+    <div class="r-ktt">${esc(r.kind === "nf" ? r.msg : r.ktt)}</div><div class="r-bill">${esc(r.bill)}</div>`;
+  if (dupAt) html += `<div class="dup">⚠ Bill này đã bắn lúc ${esc(dupAt)}</div>`;
+  if (r.nhan) html += `<dl class="kv"><dt>Nơi nhận</dt><dd>${esc(r.nhan)}</dd>
+    ${r.type ? `<dt>Loại kho</dt><dd>${esc(r.type)}${r.brand ? " · " + esc(r.brand) : ""}</dd>` : ""}
+    <dt>Nơi gửi</dt><dd>${esc(r.gui)}</dd><dt>Tình trạng</dt><dd>${esc(r.tt)}</dd><dt>Số kiện</dt><dd>${esc(r.kien)}</dd>
+    ${r.htvc ? `<dt>Vận chuyển</dt><dd>${esc(r.htvc)}${r.cach ? " · " + esc(r.cach) : ""}</dd>` : ""}</dl>`;
+  html += `</div>`;
+  if (r.kind === "bd") {
+    const today = new Date().getDay();
+    const chips = [1, 2, 3, 4, 5, 6, 0].map(d => `<span class="${r.days.includes(d) ? "on" : ""} ${d === today ? "today" : ""}">${DOW[d]}</span>`).join("");
+    html += `<div class="r-sched"><div class="lbl">Lịch về hàng siêu thị</div><div class="lich">${esc(r.lich || "—")}</div>
+      <div class="days">${chips}</div>
+      ${r.next ? `<div class="lbl">Chuyến gần nhất</div><div class="next">${esc(r.next)}</div>${r.next2 ? `<div class="hint">Chuyến kế tiếp: ${esc(r.next2)}</div>` : ""}` : `<div class="hint">Lịch không cố định theo thứ</div>`}
+    </div>`;
+  } else if (r.kind === "other" && r.lich) {
+    html += `<div class="r-sched"><div class="lbl">Lịch đi hàng (tham khảo)</div><div class="lich" style="color:var(--orange)">${esc(r.lich)}</div><div class="hint">Không thuộc KTT Bình Dương — tách riêng.</div></div>`;
+  }
+  el.innerHTML = html + `</div>`;
+}
+
+/* ===================== Âm thanh ===================== */
+let AC;
+function beep(kind) {
+  if (!S.sound) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const seq = { bd: [[1200, .12]], other: [[700, .12], [500, .16]], nf: [[220, .45]] }[kind];
+    let t = AC.currentTime;
+    seq.forEach(([f, d]) => { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; o.type = "square"; g.gain.value = .08; o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d); t += d + .05; });
+  } catch (e) {}
+}
+
+/* ===================== Lịch sử ===================== */
+const fmtTime = iso => { const d = new Date(iso); return d.toLocaleDateString("vi-VN") + " " + d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+function renderHistory() {
+  const c = { all: H.length, bd: 0, other: 0, nf: 0 };
+  H.forEach(x => c[x.kind]++);
+  $("stats").innerHTML = `<div class="stat"><div class="n">${c.all}</div><div class="t">Đã bắn</div></div>
+    <div class="stat g"><div class="n">${c.bd}</div><div class="t">KTT Bình Dương</div></div>
+    <div class="stat o"><div class="n">${c.other}</div><div class="t">KTT khác</div></div>
+    <div class="stat r"><div class="n">${c.nf}</div><div class="t">Không tìm thấy</div></div>`;
+  const ft = $("fType").value, fx = fold($("fText").value);
+  const list = H.filter(x => (!ft || x.kind === ft) && (!fx || fold([x.bill, x.nhan, x.ktt, x.msg].join(" ")).includes(fx)));
+  const lbl = { bd: "Bình Dương", other: "KTT khác", nf: "Không thấy" };
+  $("tbody").innerHTML = list.slice(0, 1000).map((x, i) => `<tr><td>${list.length - i}</td><td>${fmtTime(x.at)}</td><td class="mono">${esc(x.bill)}</td>
+    <td><span class="tag ${x.kind}">${lbl[x.kind]}</span></td><td>${esc(x.nhan || x.msg)}</td><td>${esc(x.type || "")}</td><td>${esc(x.ktt || "")}</td>
+    <td>${esc(x.kind === "bd" ? x.lich : "")}</td><td>${esc(x.next || "")}</td><td>${esc(x.kien || "")}</td><td>${esc(x.tt || "")}</td></tr>`).join("");
+}
+function exportHistory() {
+  if (!H.length) return alert("Chưa có lịch sử bắn");
+  const lbl = { bd: "KTT Bình Dương", other: "KTT khác", nf: "Không tìm thấy" };
+  const data = H.slice().reverse().map((x, i) => ({ "STT": i + 1, "Giờ bắn": fmtTime(x.at), "Mã bill": x.bill, "Kết quả": lbl[x.kind], "Nơi nhận": x.nhan || "", "Loại kho": x.type || "",
+    "KTT phụ trách": x.ktt || "", "Lịch về hàng": x.lich || "", "Chuyến gần nhất": x.next || "", "Nơi gửi": x.gui || "", "Số kiện": x.kien || "", "Tình trạng": x.tt || "", "Ghi chú": x.msg || "" }));
+  const wb = XLSX.utils.book_new(), ws = XLSX.utils.json_to_sheet(data);
+  ws["!cols"] = [6, 18, 20, 16, 40, 16, 38, 12, 22, 36, 8, 26, 30].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws, "Lich su ban");
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  XLSX.writeFile(wb, `Ban_chung_tu_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.xlsx`);
+}
+
+/* ===================== Trạng thái dữ liệu ===================== */
+const ago = iso => new Date(iso).toLocaleString("vi-VN");
+function renderStatus() {
+  const sv = $("stVoucher"), sr = $("stRoute");
+  if (V) { sv.className = "st ok"; sv.textContent = `✔ ${V.meta.count.toLocaleString("vi-VN")} bill · ${V.meta.file} · ${ago(V.meta.at)}`; }
+  else { sv.className = "st"; sv.textContent = "Chưa có dữ liệu"; }
+  if (R) { sr.className = "st ok"; sr.textContent = `✔ ${R.meta.count.toLocaleString("vi-VN")} mã kho · ${R.meta.src} · ${ago(R.meta.at)}`; }
+  else { sr.className = "st"; sr.textContent = "Chưa có dữ liệu"; }
+  $("lnkExport").href = `https://docs.google.com/spreadsheets/d/${S.sheet}/export?format=xlsx`;
+}
+function setRoute(rows, src) {
+  R = { meta: { src, at: new Date().toISOString(), count: Object.keys(rows).length }, rows };
+  save(K.r, R); renderStatus();
+}
+
+/* ===================== Sự kiện ===================== */
+$("fVoucher").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const st = $("stVoucher"); st.className = "st"; st.textContent = "Đang đọc " + f.name + "...";
+  try {
+    const wb = await readWorkbook(f);
+    let rows = null, err;
+    for (const n of wb.SheetNames) { try { rows = parseVoucher(sheetRows(wb.Sheets[n])); break; } catch (x) { err = x; } }
+    if (!rows) throw err;
+    if ($("cbMerge").checked && V) rows = Object.assign({}, V.rows, rows);
+    V = { meta: { file: f.name, at: new Date().toISOString(), count: Object.keys(rows).length }, rows };
+    save(K.v, V); renderStatus();
+  } catch (x) { st.className = "st err"; st.textContent = "Lỗi: " + x.message; }
+  e.target.value = ""; $("scan").focus();
+};
+$("fRoute").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const st = $("stRoute"); st.className = "st"; st.textContent = "Đang đọc " + f.name + "...";
+  try { const wb = await readWorkbook(f); const r = routeFromWorkbook(wb); setRoute(r.rows, f.name + " › " + r.sheet); }
+  catch (x) { st.className = "st err"; st.textContent = "Lỗi: " + x.message; }
+  e.target.value = ""; $("scan").focus();
+};
+$("btnFetch").onclick = async () => {
+  const st = $("stRoute"); st.className = "st"; st.textContent = "Đang tải từ Google Sheet...";
+  const url = `https://docs.google.com/spreadsheets/d/${S.sheet}/gviz/tq?tqx=out:csv&gid=${S.gid}`;
+  try {
+    const res = await fetch(url, { credentials: "omit" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const txt = await res.text();
+    if (/^\s*<!DOCTYPE|<html/i.test(txt)) throw new Error("Sheet chưa chia sẻ công khai");
+    const wb = XLSX.read(txt, { type: "string", raw: true });
+    const r = parseRoute(sheetRows(wb.Sheets[wb.SheetNames[0]]));
+    if (!r || !Object.keys(r).length) throw new Error("Không đọc được cột MÃ KHO / Lịch / KTT");
+    setRoute(r, "Google Sheet (gid " + S.gid + ")");
+  } catch (x) {
+    st.className = "st err";
+    st.textContent = "Không tải trực tiếp được (" + x.message + "). Bấm “⬇️ Tải .xlsx từ Sheet” rồi “📂 Import file tuyến”, hoặc đặt Sheet ở chế độ “Bất kỳ ai có đường liên kết – Người xem”.";
+  }
+  $("scan").focus();
+};
+
+function doScan() {
+  const inp = $("scan");
+  const bill = norm(inp.value).toUpperCase().replace(/\s+/g, "");
+  inp.value = "";
+  if (!bill) return;
+  const prev = H.find(x => x.bill === bill);
+  const r = lookup(bill);
+  renderResult(r, prev ? fmtTime(prev.at) : "");
+  beep(r.kind);
+  H.unshift(r); if (H.length > 5000) H.length = 5000;
+  save(K.h, H); renderHistory();
+  inp.focus();
+}
+$("scan").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doScan(); } });
+$("btnFind").onclick = doScan;
+$("fType").onchange = renderHistory;
+$("fText").oninput = renderHistory;
+$("btnExport").onclick = exportHistory;
+$("btnClear").onclick = () => { if (confirm("Xoá toàn bộ lịch sử bắn?")) { H = []; save(K.h, H); renderHistory(); } };
+$("btnSaveSet").onclick = () => {
+  S = { bd: norm($("sBD").value) || DEF.bd, sheet: norm($("sSheet").value) || DEF.sheet, gid: norm($("sGid").value) || DEF.gid, sound: $("sSound").checked };
+  save(K.set, S); renderStatus(); alert("Đã lưu cài đặt");
+};
+// tự focus lại ô bắn khi click ra vùng trống
+document.addEventListener("click", e => { if (!e.target.closest("input,select,button,label,a,summary,details,table")) $("scan").focus(); });
+setInterval(() => { $("clock").textContent = new Date().toLocaleString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }, 1000);
+
+$("sBD").value = S.bd; $("sSheet").value = S.sheet; $("sGid").value = S.gid; $("sSound").checked = !!S.sound;
+renderStatus(); renderHistory(); $("scan").focus();
+</script>
+</body>
+</html>
