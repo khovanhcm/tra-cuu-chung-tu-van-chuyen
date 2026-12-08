@@ -171,12 +171,14 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
 <script>
 /* ===================== Cấu hình & lưu trữ ===================== */
 const DATA_SHEET_ID = "1tHLG1g8Yg8deg_RHgVB7oWIUBH_yyivtGYgS4xSb3Eg";
-const DEF = { api: "", who: "", bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
+const API_URL = "https://script.google.com/macros/s/AKfycbzDeG-Qz9utvIf4qjdDrkgTM5pxkGWvKyjjpAicmcA_Za2jX-K-ZCuFt35beDG1AhnrKg/exec";
+const DEF = { api: API_URL, who: "", bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
 const K = { set: "tcvc_settings", v: "tcvc_vouchers", r: "tcvc_routes", h: "tcvc_history", q: "tcvc_logqueue" };
 const load = (k, d) => { try { const x = localStorage.getItem(k); return x ? JSON.parse(x) : d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert("Không lưu được vào trình duyệt (bộ nhớ đầy?): " + e.message); return false; } };
 
 let S = Object.assign({}, DEF, load(K.set, {}));
+if (!S.api) S.api = API_URL;
 let V = load(K.v, null);   // {meta:{file,at,count}, rows:{BILL:[kien,tt,gui,nhan,time]}}
 let R = load(K.r, null);   // {meta:{src,at,count}, rows:{MAKHO:[[brand,name,type,lich,kttCode,kttName,cach,htvc,ktt]...]}}
 let H = load(K.h, []);     // lịch sử bắn
@@ -537,6 +539,9 @@ function doScan() {
   const p = parseScan(inp.value);
   inp.value = "";
   if (!p) return;
+  if (!V || !R) { const r0 = { bill: p.bill, raw: p.raw, kienNo: p.kienNo, kind: "nf", msg: "Đang tải dữ liệu từ Google Sheet – chờ vài giây rồi bắn lại" }; renderResult(r0); beep("nf"); if (S.api) syncData(); inp.focus(); return; }
+  // bắn lại bill trước đó "không tìm thấy" (do thiếu data) thì xoá dòng cũ
+  H = H.filter(x => !(x.bill === p.bill && x.kind === "nf"));
   // điều kiện: kiện không trùng nhau (cùng bill + cùng số kiện chỉ ghi nhận 1 lần)
   const total = parseInt((V && V.rows[p.bill] && V.rows[p.bill][0]) || "", 10) || 0;
   if (p.kienNo == null && total === 1) p.kienNo = 1;          // bill 1 kiện: mã không số kiện = kiện 1
