@@ -22,12 +22,18 @@ Dữ liệu đã nạp được lưu trong trình duyệt (localStorage) – l�
 | 🟧 Cam | Thuộc KTT khác → hiện tên KTT phụ trách | 2 tiếng |
 | 🟥 Đỏ | Không có bill trong file, hoặc nơi nhận không có trong tuyến | 1 tiếng trầm dài |
 
-Bắn trùng bill sẽ báo "đã bắn lúc …". Lịch sử bắn có lọc, thống kê và **Xuất Excel**.
+## Số kiện
+
+- Mã quét trên tem kiện = **Mã bill + số kiện** (vd `02393NB2603370023-2`, `02393NB26033700230002`, `.../2/5`). App **tự bỏ số kiện** để nhận diện bill: tìm mã bill dài nhất trong file chứng từ khớp phần đầu mã quét, phần còn lại là số kiện.
+- **Kiện không trùng nhau**: cùng bill + cùng số kiện chỉ ghi nhận 1 lần; bắn lại → báo đỏ *KIỆN TRÙNG*, không ghi nhận.
+- Số kiện lớn hơn tổng số kiện của bill, hoặc bắn thêm khi bill đã đủ kiện → báo đỏ, không ghi nhận. Bill 1 kiện: mã không có số kiện được tính là kiện 1.
+- Mỗi lần bắn hiện tiến độ `đã bắn/tổng kiện` và danh sách kiện còn thiếu. Lọc nhanh *Bill chưa đủ kiện*.
+- Xuất Excel gồm 2 sheet: *Lich su ban* (từng kiện) và *Tien do bill* (tổng kiện, đã bắn, kiện còn thiếu).
 
 ## Logic tra cứu
 
 ```
-Mã bill ──(file chứng từ)──► Nơi nhận "15471 - ĐML_DON_LKH - Xuân Bình" → mã kho 15471
+Mã quét ──(bỏ số kiện)──► Mã bill ──(file chứng từ)──► Nơi nhận "15471 - ĐML_DON_LKH - Xuân Bình" → mã kho 15471
 mã kho ──(Tuyến Tổng hợp: MÃ KHO)──► KTT PHỤ TRÁCH + Lịch đi hàng từ KTT
 Mã KTT ∈ {2393} ⇒ KTT Bình Dương ⇒ hiện lịch về hàng, tính chuyến gần nhất từ hôm nay
 ```

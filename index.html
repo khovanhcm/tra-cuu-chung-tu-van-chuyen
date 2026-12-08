@@ -66,12 +66,16 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{background:#f7f8fb;position:sticky;top:0;font-weight:600;color:#475467}
 td.mono{font-family:Consolas,monospace}
+td.okc{color:var(--green);font-weight:700}
 .tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff}
 .tag.bd{background:var(--green)} .tag.other{background:var(--orange)} .tag.nf{background:var(--red)}
 details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
 .set-grid{display:grid;grid-template-columns:200px 1fr;gap:8px 12px;margin-top:10px;align-items:center}
 .set-grid input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;width:100%}
 .dup{font-size:13px;font-weight:700;color:var(--red);margin-top:6px}
+.kien{margin-top:10px;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:14px;font-weight:600}
+.kien .big{font-size:22px;font-weight:800}
+.kien.ok{border-color:var(--green);color:var(--green)}
 </style>
 </head>
 <body>
@@ -134,7 +138,7 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
     <h2>3. Lịch sử bắn</h2>
     <div class="stats" id="stats"></div>
     <div class="tools">
-      <select id="fType"><option value="">Tất cả</option><option value="bd">KTT Bình Dương</option><option value="other">KTT khác</option><option value="nf">Không tìm thấy</option></select>
+      <select id="fType"><option value="">Tất cả</option><option value="bd">KTT Bình Dương</option><option value="other">KTT khác</option><option value="nf">Không tìm thấy</option><option value="thieu">Bill chưa đủ kiện</option></select>
       <input id="fText" placeholder="Lọc theo bill / siêu thị / KTT">
       <span class="sp" style="flex:1"></span>
       <button class="btn" id="btnExport">📤 Xuất Excel</button>
@@ -142,7 +146,7 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
     </div>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>#</th><th>Giờ bắn</th><th>Mã bill</th><th>Kết quả</th><th>Nơi nhận</th><th>Loại kho</th><th>KTT phụ trách</th><th>Lịch về hàng</th><th>Chuyến gần nhất</th><th>Số kiện</th><th>Tình trạng</th></tr></thead>
+        <thead><tr><th>#</th><th>Giờ bắn</th><th>Mã bill</th><th>Kiện số</th><th>Đã bắn/Tổng</th><th>Kết quả</th><th>Nơi nhận</th><th>Loại kho</th><th>KTT phụ trách</th><th>Lịch về hàng</th><th>Chuyến gần nhất</th><th>Số kiện</th><th>Tình trạng</th></tr></thead>
         <tbody id="tbody"></tbody>
       </table>
     </div>
@@ -260,6 +264,34 @@ const fmtTrip = t => {
   return `${DOW[t.date.getDay()]} ${dd} (${rel})`;
 };
 
+/* ===================== Tách số kiện khỏi mã quét ===================== */
+// Mã quét = Mã bill + (dấu phân cách) + số kiện, vd 02393NB2603370023-2, 02393NB26033700230002, 02393NB2603370023/2/5
+const kienFrom = s => { const m = String(s).replace(/^[-_/.#\sKk]+/, "").match(/^0*(\d+)/); return m ? +m[1] : null; };
+function parseScan(raw) {
+  const code = norm(raw).toUpperCase().replace(/\s+/g, "");
+  if (!code) return null;
+  const rows = V ? V.rows : {};
+  if (rows[code]) return { raw: code, bill: code, kienNo: null };
+  for (let L = code.length - 1; L >= 12; L--) {            // bill dài nhất khớp phần đầu mã quét
+    const b = code.slice(0, L);
+    if (rows[b]) return { raw: code, bill: b, kienNo: kienFrom(code.slice(L)) };
+  }
+  const m = code.match(/^(.+?)[-_/.#]+0*(\d+)(?:\/\d+)?$/); // không có trong file: tách theo dấu phân cách
+  if (m) return { raw: code, bill: m[1], kienNo: +m[2] };
+  return { raw: code, bill: code, kienNo: null };
+}
+// tiến độ kiện của 1 bill (kiện không trùng)
+function progress(bill) {
+  const scans = H.filter(x => x.bill === bill);
+  const set = new Set(scans.filter(x => x.kienNo != null).map(x => x.kienNo));
+  const noNum = scans.filter(x => x.kienNo == null).length;
+  const total = parseInt((V && V.rows[bill] && V.rows[bill][0]) || "", 10) || 0;
+  const n = set.size + noNum;
+  const missing = [];
+  if (total && !noNum) for (let i = 1; i <= total; i++) if (!set.has(i)) missing.push(i);
+  return { n, total, missing, done: total > 0 && n >= total };
+}
+
 /* ===================== Tra cứu ===================== */
 const bdCodes = () => S.bd.split(/[,;\s]+/).map(norm).filter(Boolean);
 function lookup(bill) {
@@ -287,13 +319,22 @@ function lookup(bill) {
   return res;
 }
 
-function renderResult(r, dupAt) {
+function renderResult(r, dupPrev) {
   const el = $("result");
-  el.className = r.kind;
-  const badge = { bd: "✅ KTT BÌNH DƯƠNG", other: "⚠️ KTT KHÁC", nf: "❌ KHÔNG TÌM THẤY" }[r.kind];
+  el.className = dupPrev ? "nf" : r.kind;
+  const badge = dupPrev ? (dupPrev.reject ? "❌ KIỆN KHÔNG HỢP LỆ – KHÔNG GHI NHẬN" : "❌ KIỆN TRÙNG – KHÔNG GHI NHẬN") : { bd: "✅ KTT BÌNH DƯƠNG", other: "⚠️ KTT KHÁC", nf: "❌ KHÔNG TÌM THẤY" }[r.kind];
   let html = `<div class="r-top"><div class="r-main"><span class="r-badge">${badge}</span>
     <div class="r-ktt">${esc(r.kind === "nf" ? r.msg : r.ktt)}</div><div class="r-bill">${esc(r.bill)}</div>`;
-  if (dupAt) html += `<div class="dup">⚠ Bill này đã bắn lúc ${esc(dupAt)}</div>`;
+  if (r.raw && r.raw !== r.bill) html += `<div class="hint">Mã quét: ${esc(r.raw)} → Bill ${esc(r.bill)}${r.kienNo != null ? " · Kiện số " + r.kienNo : ""}</div>`;
+  if (dupPrev && dupPrev.reject) html += `<div class="dup">⚠ ${esc(dupPrev.reject)}</div>`;
+  else if (dupPrev) html += `<div class="dup">⚠ ${r.kienNo != null ? "Kiện số " + r.kienNo + " của bill" : "Bill"} này đã bắn lúc ${esc(fmtTime(dupPrev.at))}</div>`;
+  if (r.kind !== "nf" || V && V.rows[r.bill]) {
+    const pg = progress(r.bill);
+    const cls = pg.done ? "ok" : "";
+    html += `<div class="kien ${cls}"><span class="big">${pg.n}${pg.total ? "/" + pg.total : ""}</span> kiện đã bắn
+      ${pg.done ? " · ✔ ĐỦ KIỆN" : pg.missing.length ? " · Còn thiếu kiện: " + pg.missing.slice(0, 30).join(", ") + (pg.missing.length > 30 ? "…" : "") : ""}
+      ${r.kienNo == null && !dupPrev ? `<div class="hint">Mã quét không có số kiện</div>` : ""}</div>`;
+  }
   if (r.nhan) html += `<dl class="kv"><dt>Nơi nhận</dt><dd>${esc(r.nhan)}</dd>
     ${r.type ? `<dt>Loại kho</dt><dd>${esc(r.type)}${r.brand ? " · " + esc(r.brand) : ""}</dd>` : ""}
     <dt>Nơi gửi</dt><dd>${esc(r.gui)}</dd><dt>Tình trạng</dt><dd>${esc(r.tt)}</dd><dt>Số kiện</dt><dd>${esc(r.kien)}</dd>
@@ -329,25 +370,36 @@ const fmtTime = iso => { const d = new Date(iso); return d.toLocaleDateString("v
 function renderHistory() {
   const c = { all: H.length, bd: 0, other: 0, nf: 0 };
   H.forEach(x => c[x.kind]++);
-  $("stats").innerHTML = `<div class="stat"><div class="n">${c.all}</div><div class="t">Đã bắn</div></div>
-    <div class="stat g"><div class="n">${c.bd}</div><div class="t">KTT Bình Dương</div></div>
-    <div class="stat o"><div class="n">${c.other}</div><div class="t">KTT khác</div></div>
+  const P = {}; [...new Set(H.map(x => x.bill))].forEach(b => P[b] = progress(b));
+  const nBill = Object.keys(P).length, nDone = Object.values(P).filter(x => x.done).length;
+  $("stats").innerHTML = `<div class="stat"><div class="n">${c.all}</div><div class="t">Kiện đã bắn</div></div>
+    <div class="stat"><div class="n">${nBill}</div><div class="t">Số bill</div></div>
+    <div class="stat g"><div class="n">${nDone}/${nBill}</div><div class="t">Bill đủ kiện</div></div>
+    <div class="stat g"><div class="n">${c.bd}</div><div class="t">Kiện KTT Bình Dương</div></div>
+    <div class="stat o"><div class="n">${c.other}</div><div class="t">Kiện KTT khác</div></div>
     <div class="stat r"><div class="n">${c.nf}</div><div class="t">Không tìm thấy</div></div>`;
   const ft = $("fType").value, fx = fold($("fText").value);
-  const list = H.filter(x => (!ft || x.kind === ft) && (!fx || fold([x.bill, x.nhan, x.ktt, x.msg].join(" ")).includes(fx)));
+  const list = H.filter(x => (!ft || (ft === "thieu" ? !P[x.bill].done : x.kind === ft)) && (!fx || fold([x.bill, x.raw, x.nhan, x.ktt, x.msg].join(" ")).includes(fx)));
   const lbl = { bd: "Bình Dương", other: "KTT khác", nf: "Không thấy" };
   $("tbody").innerHTML = list.slice(0, 1000).map((x, i) => `<tr><td>${list.length - i}</td><td>${fmtTime(x.at)}</td><td class="mono">${esc(x.bill)}</td>
-    <td><span class="tag ${x.kind}">${lbl[x.kind]}</span></td><td>${esc(x.nhan || x.msg)}</td><td>${esc(x.type || "")}</td><td>${esc(x.ktt || "")}</td>
+    <td>${x.kienNo ?? ""}</td><td class="${P[x.bill].done ? "okc" : ""}">${P[x.bill].n}${P[x.bill].total ? "/" + P[x.bill].total : ""}</td><td><span class="tag ${x.kind}">${lbl[x.kind]}</span></td><td>${esc(x.nhan || x.msg)}</td><td>${esc(x.type || "")}</td><td>${esc(x.ktt || "")}</td>
     <td>${esc(x.kind === "bd" ? x.lich : "")}</td><td>${esc(x.next || "")}</td><td>${esc(x.kien || "")}</td><td>${esc(x.tt || "")}</td></tr>`).join("");
 }
 function exportHistory() {
   if (!H.length) return alert("Chưa có lịch sử bắn");
   const lbl = { bd: "KTT Bình Dương", other: "KTT khác", nf: "Không tìm thấy" };
-  const data = H.slice().reverse().map((x, i) => ({ "STT": i + 1, "Giờ bắn": fmtTime(x.at), "Mã bill": x.bill, "Kết quả": lbl[x.kind], "Nơi nhận": x.nhan || "", "Loại kho": x.type || "",
+  const data = H.slice().reverse().map((x, i) => ({ "STT": i + 1, "Giờ bắn": fmtTime(x.at), "Mã quét": x.raw || x.bill, "Mã bill": x.bill, "Kiện số": x.kienNo ?? "", "Kết quả": lbl[x.kind], "Nơi nhận": x.nhan || "", "Loại kho": x.type || "",
     "KTT phụ trách": x.ktt || "", "Lịch về hàng": x.lich || "", "Chuyến gần nhất": x.next || "", "Nơi gửi": x.gui || "", "Số kiện": x.kien || "", "Tình trạng": x.tt || "", "Ghi chú": x.msg || "" }));
   const wb = XLSX.utils.book_new(), ws = XLSX.utils.json_to_sheet(data);
-  ws["!cols"] = [6, 18, 20, 16, 40, 16, 38, 12, 22, 36, 8, 26, 30].map(w => ({ wch: w }));
+  ws["!cols"] = [6, 18, 24, 20, 8, 16, 40, 16, 38, 12, 22, 36, 8, 26, 30].map(w => ({ wch: w }));
   XLSX.utils.book_append_sheet(wb, ws, "Lich su ban");
+  const seen = new Set(), prog = [];
+  H.slice().reverse().forEach(x => { if (seen.has(x.bill)) return; seen.add(x.bill); const p = progress(x.bill);
+    prog.push({ "Mã bill": x.bill, "Kết quả": lbl[x.kind], "Nơi nhận": x.nhan || "", "KTT phụ trách": x.ktt || "", "Lịch về hàng": x.lich || "",
+      "Tổng kiện": p.total || "", "Đã bắn": p.n, "Trạng thái": p.done ? "Đủ kiện" : "Thiếu", "Kiện còn thiếu": p.missing.join(", ") }); });
+  const ws2 = XLSX.utils.json_to_sheet(prog);
+  ws2["!cols"] = [20, 16, 40, 38, 12, 10, 8, 10, 30].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws2, "Tien do bill");
   const d = new Date(), p = n => String(n).padStart(2, "0");
   XLSX.writeFile(wb, `Ban_chung_tu_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.xlsx`);
 }
@@ -410,15 +462,25 @@ $("btnFetch").onclick = async () => {
 
 function doScan() {
   const inp = $("scan");
-  const bill = norm(inp.value).toUpperCase().replace(/\s+/g, "");
+  const p = parseScan(inp.value);
   inp.value = "";
-  if (!bill) return;
-  const prev = H.find(x => x.bill === bill);
-  const r = lookup(bill);
-  renderResult(r, prev ? fmtTime(prev.at) : "");
+  if (!p) return;
+  // điều kiện: kiện không trùng nhau (cùng bill + cùng số kiện chỉ ghi nhận 1 lần)
+  const total = parseInt((V && V.rows[p.bill] && V.rows[p.bill][0]) || "", 10) || 0;
+  if (p.kienNo == null && total === 1) p.kienNo = 1;          // bill 1 kiện: mã không số kiện = kiện 1
+  const prev = H.find(x => x.bill === p.bill && (x.kienNo ?? null) === p.kienNo);
+  const r = lookup(p.bill);
+  r.raw = p.raw; r.kienNo = p.kienNo;
+  if (prev) { renderResult(r, prev); beep("nf"); inp.focus(); return; }
+  let reject = "";
+  if (total && p.kienNo != null && (p.kienNo < 1 || p.kienNo > total)) reject = `Kiện số ${p.kienNo} không hợp lệ – bill chỉ có ${total} kiện`;
+  else if (total && p.kienNo == null && progress(p.bill).n >= total) reject = `Bill đã đủ ${total}/${total} kiện`;
+  if (reject) { renderResult(r, { reject }); beep("nf"); inp.focus(); return; }
+  H.unshift(r); if (H.length > 20000) H.length = 20000;
+  save(K.h, H);
+  renderResult(r);
   beep(r.kind);
-  H.unshift(r); if (H.length > 5000) H.length = 5000;
-  save(K.h, H); renderHistory();
+  renderHistory();
   inp.focus();
 }
 $("scan").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doScan(); } });
