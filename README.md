@@ -3,6 +3,19 @@
 Trang web tĩnh (HTML + JavaScript), chạy hoàn toàn trên trình duyệt, **không cần Claude, không cần server**.
 Dùng với máy quét mã vạch: bắn mã bill → biết ngay bill thuộc **KTT nào**; nếu là **KTT Bình Dương** thì hiện **lịch về hàng siêu thị** và **chuyến gần nhất**.
 
+## Kết nối Google Sheet (tự lấy chứng từ + tự lưu lịch sử bắn)
+
+Google Sheet **"Tra cứu chứng từ vận chuyển - Data & Lịch sử bắn"** (thư mục *Dự án Claude*):
+- `CHUNG_TU`: dữ liệu chứng từ vận chuyển (từ file Excel TransportVoucher). Import Excel mới trong app → tự ghi đè sheet này.
+- `LICH_SU_BAN`: mỗi kiện bắn hợp lệ được tự thêm 1 dòng (giờ, mã quét, bill, kiện số, KTT, lịch về hàng, đã bắn/tổng…), có sẵn cột *Xử lý / Người xử lý / Ghi chú xử lý* để xử lý sau.
+
+Cài 1 lần:
+1. Mở Sheet → **Tiện ích mở rộng › Apps Script** → dán nội dung `apps-script/Code.gs` → Lưu.
+2. **Triển khai › Tuỳ chọn triển khai mới › Ứng dụng web** – Thực thi: *Tôi*, Quyền truy cập: *Bất kỳ ai* → Triển khai → cấp quyền.
+3. Copy URL `…/exec` → dán vào **⚙️ Cài đặt › URL Apps Script** của app.
+
+Từ đó mở trang là tự đồng bộ chứng từ + Tuyến Tổng hợp (Apps Script đọc bằng quyền tài khoản của bạn nên Sheet tuyến không cần công khai). Mất mạng thì kiện bắn được giữ trong hàng chờ và tự gửi lại.
+
 ## Cách dùng
 
 1. Mở trang: `https://khovanhcm.github.io/tra-cuu-chung-tu-van-chuyen/` (hoặc mở file `index.html` trên máy).
@@ -44,6 +57,7 @@ Mã KTT tính là "Bình Dương", Sheet ID và gid đổi được trong **⚙�
 
 ```
 index.html                  # toàn bộ ứng dụng
+apps-script/Code.gs         # backend Google Sheet (đọc chứng từ/tuyến, ghi lịch sử bắn)
 vendor/xlsx.full.min.js     # SheetJS 0.18.5 – đọc/ghi Excel (đóng gói sẵn, không phụ thuộc CDN)
 logo-tho-dien-may-xanh.jpg
 ```

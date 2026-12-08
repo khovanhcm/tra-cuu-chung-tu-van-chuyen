@@ -20,6 +20,9 @@ main{max-width:1200px;margin:0 auto;padding:16px 20px 40px;display:grid;gap:16px
 .card h2{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
 .data-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:800px){.data-grid{grid-template-columns:1fr}}
+.cloud{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid #c9d6f7;background:#f3f6fd;border-radius:10px;padding:12px}
+.cloud .st{font-size:12px;color:var(--mut);margin-top:4px}.cloud .st.ok{color:var(--green)}.cloud .st.err{color:var(--red)}
+.cloud-btns{display:flex;gap:8px;flex-wrap:wrap}
 .src{border:1px dashed var(--line);border-radius:10px;padding:12px}
 .src b{display:block;margin-bottom:4px}
 .src .st{font-size:12px;color:var(--mut);margin:6px 0 8px;min-height:16px}
@@ -93,6 +96,16 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
   <!-- DATA -->
   <section class="card">
     <h2>1. Dữ liệu</h2>
+    <div class="cloud" id="cloudBox">
+      <div><b>☁ Google Sheet “Tra cứu chứng từ vận chuyển - Data &amp; Lịch sử bắn”</b>
+        <div class="st" id="stCloud">Chưa kết nối – nhập URL Apps Script trong ⚙️ Cài đặt</div>
+        <div class="st" id="stLog"></div></div>
+      <div class="cloud-btns">
+        <button class="btn pri" id="btnSync">🔄 Đồng bộ dữ liệu</button>
+        <a class="btn" id="lnkSheet" target="_blank" rel="noopener">📄 Mở Sheet lịch sử bắn</a>
+      </div>
+    </div>
+    <div class="hint" style="margin:8px 0 10px">Mở trang là tự lấy chứng từ (sheet CHUNG_TU) và tuyến (Tuyến Tổng hợp). Mỗi kiện bắn được tự lưu vào sheet LICH_SU_BAN. Có thể import Excel thủ công bên dưới – file mới sẽ được cập nhật lên Sheet.</div>
     <div class="data-grid">
       <div class="src">
         <b>Chứng từ vận chuyển (Excel TransportVoucher)</b>
@@ -113,6 +126,8 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
     <details class="set" style="margin-top:12px">
       <summary>⚙️ Cài đặt</summary>
       <div class="set-grid">
+        <label>URL Apps Script (…/exec)</label><input id="sApi" placeholder="https://script.google.com/macros/s/.../exec">
+        <label>Tên máy / người bắn</label><input id="sWho" placeholder="vd: Máy bắn 1 – Kho BD">
         <label>Mã KTT tính là “Bình Dương”</label><input id="sBD" placeholder="vd: 2393">
         <label>Google Sheet ID</label><input id="sSheet">
         <label>gid sheet Tuyến Tổng hợp</label><input id="sGid">
@@ -155,8 +170,9 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:13px}
 
 <script>
 /* ===================== Cấu hình & lưu trữ ===================== */
-const DEF = { bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
-const K = { set: "tcvc_settings", v: "tcvc_vouchers", r: "tcvc_routes", h: "tcvc_history" };
+const DATA_SHEET_ID = "1tHLG1g8Yg8deg_RHgVB7oWIUBH_yyivtGYgS4xSb3Eg";
+const DEF = { api: "", who: "", bd: "2393", sheet: "1DXsen120vKs_2xjLW3a4MWV3YDDHtyfK8mzHugw1Ejw", gid: "1063511435", sound: true };
+const K = { set: "tcvc_settings", v: "tcvc_vouchers", r: "tcvc_routes", h: "tcvc_history", q: "tcvc_logqueue" };
 const load = (k, d) => { try { const x = localStorage.getItem(k); return x ? JSON.parse(x) : d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert("Không lưu được vào trình duyệt (bộ nhớ đầy?): " + e.message); return false; } };
 
@@ -164,6 +180,7 @@ let S = Object.assign({}, DEF, load(K.set, {}));
 let V = load(K.v, null);   // {meta:{file,at,count}, rows:{BILL:[kien,tt,gui,nhan,time]}}
 let R = load(K.r, null);   // {meta:{src,at,count}, rows:{MAKHO:[[brand,name,type,lich,kttCode,kttName,cach,htvc,ktt]...]}}
 let H = load(K.h, []);     // lịch sử bắn
+let Q = load(K.q, []);     // hàng chờ gửi lên Google Sheet
 
 const $ = id => document.getElementById(id);
 const norm = s => String(s ?? "").trim();
@@ -419,18 +436,73 @@ function setRoute(rows, src) {
   save(K.r, R); renderStatus();
 }
 
+/* ===================== Google Sheet (Apps Script) ===================== */
+function setCloud(msg, cls) { const e = $("stCloud"); e.textContent = msg; e.className = "st " + (cls || ""); }
+function renderLogStatus(extra) {
+  const e = $("stLog");
+  if (!S.api) { e.textContent = Q.length ? `⏳ ${Q.length} kiện chờ lưu lên Sheet (chưa có URL Apps Script)` : ""; e.className = "st"; return; }
+  e.textContent = Q.length ? `⏳ ${Q.length} kiện đang chờ lưu lên Sheet${extra ? " – " + extra : ""}` : "✔ Lịch sử bắn đã lưu đủ lên Sheet";
+  e.className = "st " + (Q.length ? (extra ? "err" : "") : "ok");
+}
+async function apiPost(body) {
+  const res = await fetch(S.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), redirect: "follow" });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || "Lỗi Apps Script");
+  return j;
+}
+async function syncData() {
+  if (!S.api) { setCloud("Chưa kết nối – nhập URL Apps Script trong ⚙️ Cài đặt", "err"); return; }
+  setCloud("Đang đồng bộ dữ liệu từ Google Sheet...");
+  try {
+    const res = await fetch(S.api + (S.api.includes("?") ? "&" : "?") + "action=data", { redirect: "follow" });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error);
+    const at = new Date().toISOString();
+    const vr = parseVoucher(j.vouchers);
+    V = { meta: { file: "Google Sheet (CHUNG_TU)", at, count: Object.keys(vr).length }, rows: vr }; save(K.v, V);
+    const rr = j.routes && j.routes.length ? parseRoute(j.routes) : null;
+    if (rr && Object.keys(rr).length) setRoute(rr, "Google Sheet Tuyến Tổng hợp");
+    renderStatus();
+    setCloud(`✔ Đã đồng bộ lúc ${new Date().toLocaleTimeString("vi-VN")} · ${V.meta.count.toLocaleString("vi-VN")} bill` + (rr ? ` · ${Object.keys(rr).length.toLocaleString("vi-VN")} mã kho` : " · ⚠ không đọc được Tuyến: " + (j.routeErr || "")), rr ? "ok" : "err");
+  } catch (x) { setCloud("Không đồng bộ được: " + x.message + " (đang dùng dữ liệu đã lưu trên máy)", "err"); }
+}
+let flushing = false;
+async function flushLog() {
+  renderLogStatus();
+  if (!S.api || !Q.length || flushing) return;
+  flushing = true;
+  const batch = Q.slice(0, 200);
+  try { await apiPost({ action: "log", rows: batch }); Q.splice(0, batch.length); save(K.q, Q); renderLogStatus(); if (Q.length) setTimeout(flushLog, 300); }
+  catch (x) { renderLogStatus("lỗi: " + x.message + ", sẽ thử lại"); }
+  finally { flushing = false; }
+}
+function logRow(r) {
+  const p = progress(r.bill), lbl = { bd: "KTT Bình Dương", other: "KTT khác", nf: "Không tìm thấy" };
+  return [fmtTime(r.at), r.raw || r.bill, r.bill, r.kienNo ?? "", lbl[r.kind], r.nhan || "", r.type || "", r.ktt || "", r.kind === "bd" ? (r.lich || "") : "",
+    r.next || "", p.n + (p.total ? "/" + p.total : ""), r.gui || "", r.tt || "", r.msg || "", S.who || ""];
+}
+setInterval(flushLog, 15000);
+
 /* ===================== Sự kiện ===================== */
 $("fVoucher").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   const st = $("stVoucher"); st.className = "st"; st.textContent = "Đang đọc " + f.name + "...";
   try {
     const wb = await readWorkbook(f);
-    let rows = null, err;
-    for (const n of wb.SheetNames) { try { rows = parseVoucher(sheetRows(wb.Sheets[n])); break; } catch (x) { err = x; } }
+    let rows = null, err, raw2d = null;
+    for (const n of wb.SheetNames) { try { const sr = sheetRows(wb.Sheets[n]); rows = parseVoucher(sr); raw2d = sr; break; } catch (x) { err = x; } }
     if (!rows) throw err;
     if ($("cbMerge").checked && V) rows = Object.assign({}, V.rows, rows);
     V = { meta: { file: f.name, at: new Date().toISOString(), count: Object.keys(rows).length }, rows };
     save(K.v, V); renderStatus();
+    if (S.api && !$("cbMerge").checked) {
+      setCloud("Đang cập nhật file chứng từ mới lên Google Sheet...");
+      const hd = findHeader(raw2d, [eq("ma bill"), has("noi nhan")]);
+      const w = Math.max(...raw2d[hd.idx].map((v, i) => norm(v) ? i + 1 : 0));
+      const up = raw2d.slice(hd.idx).filter((r, i) => i === 0 || norm(r[0]) || r.some(norm)).map(r => r.slice(0, w).map(norm));
+      apiPost({ action: "upload", rows: up }).then(j => setCloud(`✔ Đã cập nhật ${j.saved.toLocaleString("vi-VN")} bill lên Google Sheet (CHUNG_TU)`, "ok"))
+        .catch(x => setCloud("Không cập nhật được lên Sheet: " + x.message, "err"));
+    }
   } catch (x) { st.className = "st err"; st.textContent = "Lỗi: " + x.message; }
   e.target.value = ""; $("scan").focus();
 };
@@ -478,6 +550,7 @@ function doScan() {
   if (reject) { renderResult(r, { reject }); beep("nf"); inp.focus(); return; }
   H.unshift(r); if (H.length > 20000) H.length = 20000;
   save(K.h, H);
+  Q.push(logRow(r)); save(K.q, Q); flushLog();
   renderResult(r);
   beep(r.kind);
   renderHistory();
@@ -490,15 +563,21 @@ $("fText").oninput = renderHistory;
 $("btnExport").onclick = exportHistory;
 $("btnClear").onclick = () => { if (confirm("Xoá toàn bộ lịch sử bắn?")) { H = []; save(K.h, H); renderHistory(); } };
 $("btnSaveSet").onclick = () => {
-  S = { bd: norm($("sBD").value) || DEF.bd, sheet: norm($("sSheet").value) || DEF.sheet, gid: norm($("sGid").value) || DEF.gid, sound: $("sSound").checked };
+  const apiChanged = norm($("sApi").value) !== S.api;
+  S = { api: norm($("sApi").value), who: norm($("sWho").value), bd: norm($("sBD").value) || DEF.bd, sheet: norm($("sSheet").value) || DEF.sheet, gid: norm($("sGid").value) || DEF.gid, sound: $("sSound").checked };
   save(K.set, S); renderStatus(); alert("Đã lưu cài đặt");
+  if (apiChanged && S.api) { syncData(); flushLog(); }
 };
 // tự focus lại ô bắn khi click ra vùng trống
 document.addEventListener("click", e => { if (!e.target.closest("input,select,button,label,a,summary,details,table")) $("scan").focus(); });
 setInterval(() => { $("clock").textContent = new Date().toLocaleString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }, 1000);
 
+$("sApi").value = S.api || ""; $("sWho").value = S.who || "";
+$("lnkSheet").href = `https://docs.google.com/spreadsheets/d/${DATA_SHEET_ID}/edit`;
+$("btnSync").onclick = () => { syncData(); $("scan").focus(); };
 $("sBD").value = S.bd; $("sSheet").value = S.sheet; $("sGid").value = S.gid; $("sSound").checked = !!S.sound;
-renderStatus(); renderHistory(); $("scan").focus();
+renderStatus(); renderHistory(); renderLogStatus(); $("scan").focus();
+if (S.api) { syncData(); flushLog(); }
 </script>
 </body>
 </html>
